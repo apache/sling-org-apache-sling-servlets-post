@@ -179,6 +179,12 @@ public class SlingPostServlet extends SlingJakartaAllMethodsServlet {
         String servlet_post_ignorePattern() default "j_.*";
 
         @AttributeDefinition(
+                name = "Reject Anonymous Changes",
+                description =
+                        "If true, requests from anonymous users are rejected before processing. By default, true.")
+        boolean servlet_post_rejectAnonymous() default true;
+
+        @AttributeDefinition(
                 name = "Backwards compatible statuscode",
                 description = "In backwards compatibility mode exceptions will always create a statuscode "
                         + "500 (see SLING-9896)")
@@ -236,6 +242,8 @@ public class SlingPostServlet extends SlingJakartaAllMethodsServlet {
 
     private boolean logStacktraceInExceptions;
 
+    private boolean rejectAnonymous;
+
     public SlingPostServlet() {
         // the following operations require JCR:
         if (JCRSupport.INSTANCE.jcrEnabled()) {
@@ -260,6 +268,13 @@ public class SlingPostServlet extends SlingJakartaAllMethodsServlet {
         // prepare the response
         final JakartaPostResponse htmlResponse = createPostResponse(request);
         htmlResponse.setReferer(request.getHeader("referer"));
+
+        if (rejectAnonymous && isAnonymous(request)) {
+            htmlResponse.setStatus(
+                    HttpServletResponse.SC_FORBIDDEN, "Anonymous users are not allowed to modify content");
+            htmlResponse.send(response, isSetStatus(request));
+            return;
+        }
 
         final JakartaPostOperation operation = getSlingPostOperation(request);
         if (operation == null) {
@@ -607,7 +622,7 @@ public class SlingPostServlet extends SlingJakartaAllMethodsServlet {
     }
 
     @Modified
-    private void configure(final Config configuration) {
+    void configure(final Config configuration) {
         this.baseVersioningConfiguration = createBaseVersioningConfiguration(configuration);
 
         final DateParser dateParser = new DateParser();
@@ -636,6 +651,11 @@ public class SlingPostServlet extends SlingJakartaAllMethodsServlet {
         }
         this.backwardsCompatibleStatuscode = configuration.legacy_statuscode_on_persistence_exception();
         this.logStacktraceInExceptions = configuration.logStacktraceInExceptions();
+        this.rejectAnonymous = configuration.servlet_post_rejectAnonymous();
+    }
+
+    private boolean isAnonymous(final SlingJakartaHttpServletRequest request) {
+        return request.getAuthType() == null;
     }
 
     @Override
