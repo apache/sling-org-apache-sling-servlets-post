@@ -26,6 +26,7 @@ import org.apache.commons.httpclient.URIException;
 import org.apache.commons.httpclient.util.URIUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.sling.api.SlingJakartaHttpServletRequest;
+import org.apache.sling.api.request.RequestProgressTracker;
 import org.apache.sling.api.request.builder.Builders;
 import org.apache.sling.api.request.header.JakartaMediaRangeList;
 import org.apache.sling.api.resource.Resource;
@@ -163,6 +164,54 @@ public class SlingPostServletTest extends TestCase {
                         eq("/path"),
                         eq("org.apache.sling.servlets.post.impl.operations.DeleteOperation"),
                         eq("foo"));
+    }
+
+    public void testRejectAnonymousChangesWhenConfigured() throws Exception {
+        SlingJakartaHttpServletRequest request = Mockito.mock(SlingJakartaHttpServletRequest.class);
+
+        SlingJakartaHttpServletResponseWrapper response = Mockito.mock(SlingJakartaHttpServletResponseWrapper.class);
+        JakartaPostResponse postResponse = Mockito.mock(JakartaPostResponse.class);
+        SlingPostServlet servlet = Mockito.spy(new SlingPostServlet());
+        configureRejectAnonymous(servlet);
+        Mockito.doReturn(postResponse).when(servlet).createPostResponse(request);
+
+        servlet.doPost(request, response);
+
+        Mockito.verify(postResponse)
+                .setStatus(
+                        jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN,
+                        "Anonymous users are not allowed to modify content");
+        Mockito.verify(postResponse).send(response, true);
+    }
+
+    public void testRejectAnonymousChangesDoesNotRejectAuthenticatedUsers() throws Exception {
+        SlingJakartaHttpServletRequest request = Mockito.mock(SlingJakartaHttpServletRequest.class);
+        Mockito.when(request.getAuthType()).thenReturn("BASIC");
+        Mockito.when(request.getParameter(SlingPostConstants.RP_OPERATION)).thenReturn("unknown");
+        Mockito.when(request.getRequestProgressTracker()).thenReturn(Mockito.mock(RequestProgressTracker.class));
+
+        SlingJakartaHttpServletResponseWrapper response = Mockito.mock(SlingJakartaHttpServletResponseWrapper.class);
+        JakartaPostResponse postResponse = Mockito.mock(JakartaPostResponse.class);
+        SlingPostServlet servlet = Mockito.spy(new SlingPostServlet());
+        configureRejectAnonymous(servlet);
+        Mockito.doReturn(postResponse).when(servlet).createPostResponse(request);
+
+        servlet.doPost(request, response);
+
+        Mockito.verify(postResponse)
+                .setStatus(
+                        jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "Invalid operation specified for POST request");
+    }
+
+    private void configureRejectAnonymous(SlingPostServlet servlet) {
+        SlingPostServlet.Config config = Mockito.mock(SlingPostServlet.Config.class);
+        Mockito.when(config.servlet_post_dateFormats()).thenReturn(new String[0]);
+        Mockito.when(config.servlet_post_nodeNameHints()).thenReturn(new String[0]);
+        Mockito.when(config.servlet_post_nodeNameMaxLength()).thenReturn(20);
+        Mockito.when(config.servlet_post_ignorePattern()).thenReturn("j_.*");
+        Mockito.when(config.servlet_post_rejectAnonymous()).thenReturn(true);
+        servlet.configure(config);
     }
 
     /**
