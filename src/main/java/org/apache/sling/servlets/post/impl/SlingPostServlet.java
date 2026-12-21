@@ -181,7 +181,7 @@ public class SlingPostServlet extends SlingJakartaAllMethodsServlet {
         @AttributeDefinition(
                 name = "Reject Anonymous Changes",
                 description =
-                        "If true, requests from anonymous users are rejected before processing. By default, true.")
+                        "If true, requests without any authentication are rejected before processing. By default, true.")
         boolean servlet_post_rejectAnonymous() default true;
 
         @AttributeDefinition(
